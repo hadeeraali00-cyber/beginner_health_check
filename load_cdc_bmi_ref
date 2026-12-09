@@ -1,0 +1,39 @@
+@st.cache_data
+def load_cdc_bmi_ref(path="bmiagerev.csv"):
+    """Load the CDC BMI-for-age table. Returns None if the file is missing or unreadable."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(200)
+    except FileNotFoundError:
+        return None
+
+    if head.lstrip().lower().startswith((b"<!doctype", b"<html")):
+        st.error("bmiagerev.csv is a web page, not data. Download the CSV again "
+                 "(use Save As on the link, don't copy the page).")
+        return None
+    if head.startswith(b"PK") or head.startswith(b"\xd0\xcf\x11\xe0"):
+        st.error("bmiagerev.csv is an Excel file renamed to .csv. "
+                 "Download the CSV version, or use pd.read_excel instead.")
+        return None
+
+    df = None
+    for enc in ("utf-8-sig", "utf-16", "latin-1"):
+        try:
+            df = pd.read_csv(path, encoding=enc, sep=None, engine="python")
+            if df.shape[1] > 1:
+                break
+        except Exception:
+            df = None
+    if df is None or df.shape[1] <= 1:
+        st.error("Could not read bmiagerev.csv. First bytes of the file: "
+                 f"{head[:80]!r}")
+        return None
+
+    df.columns = [str(c).strip().lower().lstrip("_") for c in df.columns]
+    needed = {"sex", "agemos", "l", "m", "s"}
+    if not needed.issubset(df.columns):
+        st.error(f"Unexpected columns in {path}: {list(df.columns)}")
+        return None
+
+    df = df.apply(pd.to_numeric, errors="coerce").dropna(subset=["sex", "agemos", "l", "m", "s"])
+    return df.sort_values(["sex", "agemos"])
