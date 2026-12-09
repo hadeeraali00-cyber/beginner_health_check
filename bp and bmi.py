@@ -116,16 +116,44 @@ def classify_bp(age, systolic, diastolic, p90=None, p95=None):
 # ---------- BMI-for-age (CDC 2000 growth charts, LMS method) ----------
 @st.cache_data
 def load_cdc_bmi_ref(path="bmiagerev.csv"):
-    """Load the CDC BMI-for-age table. Returns None if the file is missing."""
+    """Load the CDC BMI-for-age table. Returns None if the file is missing or unreadable."""
     try:
-        df = pd.read_csv(path)
+        with open(path, "rb") as f:
+            head = f.read(200)
     except FileNotFoundError:
         return None
-    df.columns = [c.strip().lower().lstrip("_") for c in df.columns]
+
+    if len(head) == 0:
+        st.error("bmiagerev.csv is empty (0 bytes). Download it again from the CDC "
+                 "and upload it to GitHub.")
+        return None
+    if head.lstrip().lower().startswith((b"<!doctype", b"<html")):
+        st.error("bmiagerev.csv is a web page, not data. Download the CSV again "
+                 "(use Save link as).")
+        return None
+    if head.startswith(b"PK") or head.startswith(b"\xd0\xcf\x11\xe0"):
+        st.error("bmiagerev.csv is an Excel file renamed to .csv. Download the CSV version.")
+        return None
+
+    df = None
+    for enc in ("utf-8-sig", "utf-16", "latin-1"):
+        try:
+            df = pd.read_csv(path, encoding=enc, sep=None, engine="python")
+            if df.shape[1] > 1:
+                break
+        except Exception:
+            df = None
+    if df is None or df.shape[1] <= 1:
+        st.error(f"Could not read bmiagerev.csv. First bytes of the file: {head[:80]!r}")
+        return None
+
+    df.columns = [str(c).strip().lower().lstrip("_") for c in df.columns]
     needed = {"sex", "agemos", "l", "m", "s"}
     if not needed.issubset(df.columns):
-        st.error(f"Unexpected columns in {path}: {list(df.columns)}")
+        st.error(f"Unexpected columns in bmiagerev.csv: {list(df.columns)}")
         return None
+
+    df = df.apply(pd.to_numeric, errors="coerce").dropna(subset=["sex", "agemos", "l", "m", "s"])
     return df.sort_values(["sex", "agemos"])
 
 
