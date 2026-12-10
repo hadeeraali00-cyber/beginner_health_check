@@ -1,4 +1,6 @@
+import io
 import math
+import urllib.request
 
 import matplotlib.pyplot as plt
 import numpy as np
