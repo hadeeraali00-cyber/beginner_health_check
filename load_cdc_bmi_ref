@@ -1,4 +1,4 @@
-CDC_URL = "https://www.cdc.gov/growthcharts/data/zscore/bmiagerev.csv"
+CDC_URL = "https://www.cdc.gov/growthcharts/data/zscore/bmiagerev.csv.xlsx"
 
 
 def _get_csv_bytes(path):
@@ -16,7 +16,7 @@ def _get_csv_bytes(path):
 
 
 @st.cache_data
-def load_cdc_bmi_ref(path="bmiagerev.csv"):
+def load_cdc_bmi_ref(path="bmiagerev.csv.xlsx"):
     """Load the CDC BMI-for-age table (local file, or downloaded from CDC)."""
     try:
         data = _get_csv_bytes(path)
