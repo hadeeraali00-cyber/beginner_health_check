@@ -1,41 +1,50 @@
-CDC_URL = "https://www.cdc.gov/growthcharts/data/zscore/bmiagerev.csv.xlsx"
+CDC_URL = "https://www.cdc.gov/growthcharts/data/zscore/bmiagerev.csv"
+LOCAL_FILES = ["bmiagerev.csv", "bmiagerev.xlsx", "bmiagerev.csv.xlsx"]
 
 
-def _get_csv_bytes(path):
-    """Use the local file if it has data; otherwise download from the CDC."""
-    try:
-        with open(path, "rb") as f:
-            data = f.read()
-        if data.strip():
-            return data
-    except FileNotFoundError:
-        pass
+def _get_data_bytes():
+    """Use the first local file that has data; otherwise download from the CDC."""
+    for name in LOCAL_FILES:
+        try:
+            with open(name, "rb") as f:
+                data = f.read()
+            if data.strip():
+                return data
+        except FileNotFoundError:
+            continue
     req = urllib.request.Request(CDC_URL, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return r.read()
 
 
 @st.cache_data
-def load_cdc_bmi_ref(path="bmiagerev.csv.xlsx"):
-    """Load the CDC BMI-for-age table (local file, or downloaded from CDC)."""
+def load_cdc_bmi_ref():
+    """Load the CDC BMI-for-age table (local CSV/Excel file, or downloaded)."""
     try:
-        data = _get_csv_bytes(path)
+        data = _get_data_bytes()
     except Exception as e:
         st.error(f"Could not get the BMI data file: {e}")
         return None
 
     if data.lstrip().lower().startswith((b"<!doctype", b"<html")):
-        st.error("Got a web page instead of the CSV data.")
+        st.error("Got a web page instead of the data file.")
         return None
 
     df = None
-    for enc in ("utf-8-sig", "utf-16", "latin-1"):
+    if data.startswith(b"PK"):  # .xlsx file
         try:
-            df = pd.read_csv(io.BytesIO(data), encoding=enc, sep=None, engine="python")
-            if df.shape[1] > 1:
-                break
-        except Exception:
-            df = None
+            df = pd.read_excel(io.BytesIO(data))
+        except Exception as e:
+            st.error(f"Could not read the Excel file: {e}")
+            return None
+    else:
+        for enc in ("utf-8-sig", "utf-16", "latin-1"):
+            try:
+                df = pd.read_csv(io.BytesIO(data), encoding=enc, sep=None, engine="python")
+                if df.shape[1] > 1:
+                    break
+            except Exception:
+                df = None
     if df is None or df.shape[1] <= 1:
         st.error(f"Could not read the BMI data. First bytes: {data[:80]!r}")
         return None
@@ -48,6 +57,4 @@ def load_cdc_bmi_ref(path="bmiagerev.csv.xlsx"):
 
     df = df.apply(pd.to_numeric, errors="coerce").dropna(subset=["sex", "agemos", "l", "m", "s"])
     return df.sort_values(["sex", "agemos"])
-
-
-   
+      
